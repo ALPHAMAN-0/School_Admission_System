@@ -58,6 +58,9 @@ All settings are environment variables (or a `.env` file next to `docker-compose
 | `ConnectionStrings__Default` | built from `POSTGRES_*` | backend | PostgreSQL connection string |
 | `API_BASE_URL` | `http://localhost:8080` | frontend | Backend URL the browser calls. Applied at container start, no rebuild needed |
 | `CORS_ALLOWED_ORIGINS` | `*` | backend | Comma-separated origins allowed to call the API |
+| `DATABASE_URL` / `DATABASE_URL_UNPOOLED` | unset | backend | `postgres://` URLs from a managed database (e.g. Neon on Vercel). Used when `ConnectionStrings__Default` is not set. Migrations use the unpooled one |
+| `RATE_LIMIT_WRITES_PER_MINUTE` | `0` (off) | backend | Max POST/DELETE requests per client IP per minute, for a public deployment. Answers `429 TOO_MANY_REQUESTS` |
+| `PORT` | unset | backend | Port to listen on when a hosting platform sets it (default 8080) |
 | `FRONTEND_PORT` / `BACKEND_PORT` | `3000` / `8080` | compose | Host ports |
 | `POSTGRES_DB` / `POSTGRES_USER` / `POSTGRES_PASSWORD` | local defaults | db, backend | Database settings (local use only) |
 
@@ -69,8 +72,8 @@ For local frontend development (`npm run dev`) the backend URL can also be set a
 ### With Docker only
 
 ```bash
-docker compose --profile test run --rm backend-tests    # 56 backend tests, real PostgreSQL
-docker compose --profile test run --rm frontend-tests   # 36 frontend tests
+docker compose --profile test run --rm backend-tests    # 64 backend tests, real PostgreSQL
+docker compose --profile test run --rm frontend-tests   # 40 frontend tests
 ```
 
 `backend-tests` starts the `db` service if needed. Each test class creates its own throw-away
@@ -122,6 +125,26 @@ correct because the lock lives in PostgreSQL, not in the app (see
 [ASSUMPTIONS.md](ASSUMPTIONS.md#concurrency-and-the-two-process-bonus)). Manual check: 120
 simultaneous applications split across ports 8080 and 8081 for a 5-seat class gave exactly five
 `201` responses and 115 `409` responses.
+
+## Hosting on Vercel
+
+The same repository also runs on [Vercel](https://vercel.com) as one project with two
+[Services](https://vercel.com/docs/services) (Beta), configured in [`vercel.json`](vercel.json):
+
+| Service | How it runs | Public path |
+|---|---|---|
+| `frontend` | Static Vite build, built with `VITE_API_BASE_URL=/api` | `/` |
+| `backend` | `backend/Dockerfile` as a container | `/api/*` |
+
+The backend accepts both `/classes` and `/api/classes`, so the API contract is unchanged and the
+browser calls the API on its own origin (no CORS). `vercel.json` adds the same security headers
+that nginx sets locally. The database is a managed PostgreSQL (Neon, from the Vercel Marketplace)
+connected to the project, which provides `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. Project
+environment variables: `RATE_LIMIT_WRITES_PER_MINUTE=60` and
+`ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (so the limit applies per visitor, not per proxy).
+
+Hold expiry does not depend on the background sweeper: every read treats a past-due hold as
+expired, so it stays correct when the hosting platform pauses idle instances.
 
 ## API
 

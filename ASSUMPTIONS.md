@@ -8,8 +8,9 @@ Where the brief left something open, this is what I chose and why.
   to be unique, because the brief doesn't require it. Creating "Class 6 - Morning Shift" twice
   gives two classes with different IDs, so a repeated run of an automated test always gets `201`.
   Extra spaces in a name are tidied ("  Class  6 " becomes "Class 6").
-- **Limits:** a name has 1-100 characters, with no control characters (e.g. NUL) or broken
-  Unicode. `totalSeats` is a whole number of at least 1 (up to the 32-bit integer limit).
+- **Limits:** a name has 1-100 characters, with no control characters (e.g. NUL), broken
+  Unicode, or right-to-left override characters (which can make a name look like something
+  else). Bangla zero-width joiners stay allowed. `totalSeats` is a whole number of at least 1 (up to the 32-bit integer limit).
   Anything else is a `400`.
 - **No admin login.** The brief says no login; anyone using the UI can create classes. A real
   deployment would protect the admin screen.
@@ -89,9 +90,14 @@ Where the brief left something open, this is what I chose and why.
 - CORS allows any origin by default because the API uses no cookies or credentials. It can be
   restricted with `CORS_ALLOWED_ORIGINS`. The frontend's Content-Security-Policy only lets the
   page call its own origin and the configured backend origin.
-- **No rate limiting.** An automated concurrency test sends many requests at once from one
-  machine. A limiter would answer `429` where the brief expects `409`. A real deployment would
-  add per-IP limits at the proxy.
+- **Rate limiting is off by default.** An automated concurrency test sends many requests at once
+  from one machine, and a limiter would answer `429` where the brief expects `409`. The public
+  deployment turns it on with `RATE_LIMIT_WRITES_PER_MINUTE` (writes per client IP; reads are
+  never limited), and the UI explains a `429` in plain words.
+- **Requests time out after 15 s.** A server that accepts the connection but never answers shows
+  the "cannot reach the server" message instead of loading forever.
+- **Hosted behind `/api`.** On Vercel the frontend and API share one origin, and the API lives
+  under `/api`. The backend strips that prefix, so the documented paths keep working everywhere.
 
 ## Known limitation
 

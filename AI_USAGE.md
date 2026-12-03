@@ -7,6 +7,7 @@
 | **Claude Code** (Anthropic, Claude Opus model) | Almost all of the work: design, backend, frontend, tests, Dockerfiles, compose file and these documents |
 | ECC skills inside Claude Code | Guidance per area: `dotnet-patterns`, `postgres-patterns`, `api-design`, `csharp-testing`, `react-patterns`, `react-testing`, `docker-patterns`, `security-review` |
 | ECC reviewer agents (`csharp-reviewer`, `react-reviewer`) | Independent code review of the finished backend and frontend |
+| ECC `csharp-reviewer`, `react-reviewer`, `security-reviewer` (second pass) | Review for going live on Vercel: port and path prefix, pooled database connections, request timeouts, rate limiting, security headers |
 
 The assignment brief was given to the AI locally. It is not in this repository.
 
@@ -39,6 +40,9 @@ The assignment brief was given to the AI locally. It is not in this repository.
 | 10 | Picked NuGet packages built for .NET 11 in a .NET 10 project | Restore error `NU1202` | Pinned 10.0.x |
 | 11 | A `sed` command used `#` as delimiter while its pattern also contained `#` | Reading the script, then testing it with tricky URLs | Changed delimiter |
 | 12 | A test regex used `\d`, which does not match Bengali digits | Failing test | Used `[০-৯]` |
+| 13 | Capped `totalSeats` at 10,000 on a reviewer's advice. That silently changed an earlier, deliberate decision (large classes allowed) | Existing test with 250,000 seats failed | Cap removed |
+| 14 | The rate limit setting was read before the test configuration was applied, so the limit was never active in the test | Failing test | Setting read per request |
+| 15 | A test assumed an aborted request throws a `DOMException`; in the test environment it comes from another realm | Failing test | The client checks the caller's signal instead of the error type |
 
 Some reviewer findings were wrong and were not applied. One claimed a fallback connection string
 in `appsettings.json`, but it is only in `appsettings.Development.json`. Another said that clicking
