@@ -42,6 +42,7 @@ const MESSAGES: Record<string, string> = {
   INVALID_STUDENT_ID: "জন্ম নিবন্ধন নম্বরটি সঠিক নয়। ঠিক ১৭ অঙ্কের নম্বর দিন।",
   INVALID_REQUEST: "অনুরোধটি পড়া যায়নি। তথ্যগুলো আবার দেখে চেষ্টা করুন।",
   SERVICE_UNAVAILABLE: "সার্ভার এখন ব্যস্ত। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
+  TOO_MANY_REQUESTS: "অল্প সময়ে অনেক বেশি অনুরোধ পাঠানো হয়েছে। এক মিনিট অপেক্ষা করে আবার চেষ্টা করুন।",
   INTERNAL_ERROR: "সার্ভারে একটি সমস্যা হয়েছে। কিছুক্ষণ পরে আবার চেষ্টা করুন।",
 };
 
@@ -54,6 +55,7 @@ export function toUserMessage(error: unknown): string {
     if (known) return known;
     if (error.status === 0) return MESSAGES[NETWORK_ERROR]!;
     if (error.status === 404) return "যা খুঁজছেন তা পাওয়া যায়নি।";
+    if (error.status === 429) return MESSAGES.TOO_MANY_REQUESTS!;
     if (error.status >= 500) return MESSAGES.INTERNAL_ERROR!;
     if (error.status >= 400) return MESSAGES.INVALID_REQUEST!;
   }

@@ -1,11 +1,67 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { json, mockApi, problem, STUDENT_ID } from "../test/mockApi";
-import { api } from "./client";
+import { api, REQUEST_TIMEOUT_MS } from "./client";
 import { ApiError, toUserMessage } from "./errors";
 
 describe("api client", () => {
   afterEach(() => {
     delete window.__APP_CONFIG__;
+    vi.unstubAllEnvs();
+    vi.useRealTimers();
+  });
+
+  /** fetch that never answers, but rejects with the abort reason like the real one. */
+  const hangingFetch = () =>
+    vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) =>
+          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason as Error)),
+        ),
+    );
+
+  it("calls a same-origin relative base URL such as /api (the Vercel build)", async () => {
+    vi.stubEnv("VITE_API_BASE_URL", "/api/");
+    const fetchMock = vi.fn().mockResolvedValue(new Response("[]", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.listClasses()).resolves.toEqual([]);
+    await api.getHold("h 1").catch(() => undefined);
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("/api/classes");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("/api/holds/h%201");
+  });
+
+  it("gives up on a server that never answers and shows the unreachable message", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", hangingFetch());
+
+    const pending = api.listClasses().catch((caught: unknown) => caught);
+    await vi.advanceTimersByTimeAsync(REQUEST_TIMEOUT_MS);
+    const error = await pending;
+
+    expect((error as ApiError).code).toBe("NETWORK_ERROR");
+    expect(toUserMessage(error)).toMatch(/সার্ভারের সাথে যোগাযোগ করা যাচ্ছে না/);
+  });
+
+  it("passes the caller's own cancellation through as an abort, not as an error message", async () => {
+    vi.stubGlobal("fetch", hangingFetch());
+    const controller = new AbortController();
+
+    const pending = api.listClasses(controller.signal).catch((caught: unknown) => caught);
+    controller.abort();
+    const error = await pending;
+
+    expect(error).not.toBeInstanceOf(ApiError);
+    expect((error as Error).name).toBe("AbortError");
+  });
+
+  it("explains rate limiting in plain words", async () => {
+    mockApi({ "POST /classes": () => problem(429, "TOO_MANY_REQUESTS") });
+
+    const error = await api.createClass("Class 6", 10).catch((caught: unknown) => caught);
+
+    expect(toUserMessage(error)).toMatch(/এক মিনিট অপেক্ষা করে/);
+    expect(toUserMessage(new ApiError(429, "HTTP_429"))).toMatch(/এক মিনিট অপেক্ষা করে/);
   });
 
   it("turns an unreachable server into a friendly Bengali message", async () => {

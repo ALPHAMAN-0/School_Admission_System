@@ -190,7 +190,7 @@ export function ApplicationPage({ holdId, studentId, navigate, onNeedStudentId }
             ) : (
               <span className="confirm-cancel" role="group" aria-label="বাতিল নিশ্চিত করুন">
                 <span>আবেদনটি বাতিল করবেন?</span>
-                <button type="button" className="button-danger" onClick={() => void run("cancel")} disabled={busy !== null}>
+                <button type="button" className="button-danger" onClick={() => void run("cancel")} disabled={!canAct}>
                   {busy === "cancel" ? "বাতিল হচ্ছে…" : "হ্যাঁ, বাতিল করুন"}
                 </button>
                 <button ref={keepButtonRef} type="button" className="button-secondary" onClick={() => setAskCancel(false)}>
