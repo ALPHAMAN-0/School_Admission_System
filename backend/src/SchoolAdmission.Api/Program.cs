@@ -1,3 +1,4 @@
+using System.Threading.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using SchoolAdmission.Api.Data;
 using SchoolAdmission.Api.Endpoints;
@@ -5,6 +6,16 @@ using SchoolAdmission.Api.Infrastructure;
 using SchoolAdmission.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+// Hosting platforms that run the container (e.g. Vercel) pass the port to listen on in PORT.
+// Without it Kestrel keeps ASPNETCORE_HTTP_PORTS (8080 in the Docker image).
+if (int.TryParse(builder.Configuration["PORT"], out var platformPort) && platformPort > 0)
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{platformPort}");
+}
+
+// Request bodies are tiny JSON objects; refuse anything large before it is read.
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 16 * 1024);
 
 // Errors: RFC 9457 problem details for everything, bad input is always a 4xx.
 builder.Services.AddProblemDetails(options =>
@@ -20,14 +31,14 @@ builder.Services.AddOptions<AdmissionOptions>()
     .Configure<IConfiguration>(AdmissionOptions.Bind)
     .ValidateOnStart();
 
-// Database: connection string from ConnectionStrings__Default.
+// Database: ConnectionStrings__Default, or DATABASE_URL (see DatabaseConnection).
 builder.Services.AddDbContext<AdmissionDbContext>((services, options) =>
 {
-    var connectionString = services.GetRequiredService<IConfiguration>().GetConnectionString("Default");
+    var connectionString = DatabaseConnection.Runtime(services.GetRequiredService<IConfiguration>());
     if (string.IsNullOrWhiteSpace(connectionString))
     {
         throw new InvalidOperationException(
-            "Database connection string is missing. Set the ConnectionStrings__Default environment variable.");
+            "Database connection string is missing. Set ConnectionStrings__Default or DATABASE_URL.");
     }
 
     options.UseNpgsql(connectionString);
@@ -56,11 +67,61 @@ builder.Services.AddCors(options => options.AddDefaultPolicy(policy =>
     policy.AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Date");
 }));
 
+// Optional abuse protection for a public deployment: at most RATE_LIMIT_WRITES_PER_MINUTE writes
+// (POST/DELETE) per client IP per minute. Off by default (0), so local runs and automated
+// concurrency tests are never throttled. Behind a proxy also set
+// ASPNETCORE_FORWARDEDHEADERS_ENABLED=true so the real client IP is used.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.OnRejected = (context, _) =>
+        new ValueTask(Errors.TooManyRequests().ToResult().ExecuteAsync(context.HttpContext));
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(http =>
+    {
+        var writesPerMinute = http.RequestServices.GetRequiredService<IConfiguration>()
+            .GetValue("RATE_LIMIT_WRITES_PER_MINUTE", 0);
+        var method = http.Request.Method;
+        if (writesPerMinute <= 0 || HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method))
+        {
+            return RateLimitPartition.GetNoLimiter("unlimited");
+        }
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            $"{writesPerMinute}:{http.Connection.RemoteIpAddress}",
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = writesPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            });
+    });
+});
+
 var app = builder.Build();
 
+// CORS first, so its headers are on every response, including errors.
+app.UseCors();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
-app.UseCors();
+
+// API responses are live data: never cached, never content-sniffed.
+app.Use((context, next) =>
+{
+    context.Response.OnStarting(() =>
+    {
+        context.Response.Headers.XContentTypeOptions = "nosniff";
+        context.Response.Headers.CacheControl = "no-store";
+        return Task.CompletedTask;
+    });
+    return next(context);
+});
+
+// When hosted behind a same-origin "/api" prefix (Vercel), strip it. The documented paths
+// (/classes, /holds, /me/holds) keep working unchanged.
+app.UsePathBase("/api");
+app.UseRouting();
+
+app.UseRateLimiter();
 
 app.MapGet("/health", async (AdmissionDbContext db, CancellationToken cancellationToken) =>
     await db.Database.CanConnectAsync(cancellationToken)

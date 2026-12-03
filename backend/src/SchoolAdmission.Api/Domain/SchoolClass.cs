@@ -24,7 +24,9 @@ public sealed class SchoolClass
 
     /// <summary>
     /// False for text PostgreSQL cannot store or that makes no sense in a name: control characters
-    /// (including NUL) and broken UTF-16 (unpaired surrogates).
+    /// (including NUL), broken UTF-16 (unpaired surrogates) and bidirectional override/isolate
+    /// characters, which can make a name display differently from what it really says. Other
+    /// format characters stay allowed: Bangla needs ZWJ/ZWNJ (U+200D/U+200C).
     /// </summary>
     public static bool IsStorableText(string value)
     {
@@ -37,7 +39,7 @@ public sealed class SchoolClass
                 continue;
             }
 
-            if (char.IsSurrogate(c) || char.IsControl(c))
+            if (char.IsSurrogate(c) || char.IsControl(c) || IsBidiControl(c))
             {
                 return false;
             }
@@ -45,4 +47,7 @@ public sealed class SchoolClass
 
         return true;
     }
+
+    private static bool IsBidiControl(char c) =>
+        c is '\u061C' or '\u200E' or '\u200F' or (>= '\u202A' and <= '\u202E') or (>= '\u2066' and <= '\u2069');
 }

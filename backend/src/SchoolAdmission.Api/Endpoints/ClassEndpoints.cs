@@ -12,11 +12,11 @@ public static class ClassEndpoints
         var classes = app.MapGroup("/classes").WithTags("Classes");
 
         // 1. Create a class (school admin).
-        classes.MapPost(string.Empty, async (CreateClassRequest? request, AdmissionService service, CancellationToken cancellationToken) =>
+        classes.MapPost(string.Empty, async (CreateClassRequest? request, HttpRequest http, AdmissionService service, CancellationToken cancellationToken) =>
         {
             var result = await service.CreateClassAsync(request, cancellationToken);
             return result.IsSuccess
-                ? Results.Created($"/classes/{result.Value.Id}", result.Value)
+                ? Results.Created($"{http.PathBase}/classes/{result.Value.Id}", result.Value)
                 : result.Error.ToResult();
         });
 
@@ -35,6 +35,7 @@ public static class ClassEndpoints
         classes.MapPost("/{classId}/holds", async (
             string classId,
             [FromHeader(Name = StudentIdentity.HeaderName)] string? studentHeader,
+            HttpRequest http,
             AdmissionService service,
             CancellationToken cancellationToken) =>
         {
@@ -46,7 +47,7 @@ public static class ClassEndpoints
 
             var result = await service.CreateHoldAsync(classId, student.Value, cancellationToken);
             return result.IsSuccess
-                ? Results.Created($"/holds/{result.Value.HoldId}", result.Value)
+                ? Results.Created($"{http.PathBase}/holds/{result.Value.HoldId}", result.Value)
                 : result.Error.ToResult();
         });
 

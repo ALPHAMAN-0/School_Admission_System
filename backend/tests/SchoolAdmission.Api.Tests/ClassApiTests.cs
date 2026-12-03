@@ -54,6 +54,8 @@ public sealed class ClassApiTests(ApiFixture fixture) : IClassFixture<ApiFixture
     [InlineData("""{"name":"Class X","totalSeats":"many"}""")]
     [InlineData("""{"name":"Class X","totalSeats":12.5}""")]
     [InlineData("""{"name":"Class X","totalSeats":99999999999}""")]
+    [InlineData("""{"name":"Class \u202Eevil","totalSeats":5}""")]
+    [InlineData("""{"name":"Class \u2066X","totalSeats":5}""")]
     [InlineData("""not json at all""")]
     [InlineData("""[]""")]
     [InlineData("")]
@@ -101,5 +103,37 @@ public sealed class ClassApiTests(ApiFixture fixture) : IClassFixture<ApiFixture
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal("CLASS_NOT_FOUND", await response.ReadErrorCodeAsync());
+    }
+
+    [Fact]
+    public async Task CreateClass_AcceptsBanglaNamesWithZeroWidthJoiners()
+    {
+        // ZWNJ/ZWJ are normal in Bangla text and must stay allowed (only bidi overrides are refused).
+        var response = await fixture.Client.PostAsJsonAsync("/classes", new { name = "ষষ্ঠ শ্রেণি\u200C - প্রভাতী", totalSeats = 40 });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal("ষষ্ঠ শ্রেণি\u200C - প্রভাতী", (await response.ReadJsonAsync()).Str("name"));
+    }
+
+    [Fact]
+    public async Task ApiPrefix_ServesTheSameEndpoints_AndKeepsThePrefixInLocation()
+    {
+        // Hosted behind a same-origin "/api" prefix (Vercel), the documented paths keep working too.
+        var response = await fixture.Client.PostAsJsonAsync("/api/classes", new { name = "Class 7 - Day Shift", totalSeats = 4 });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var id = (await response.ReadJsonAsync()).Str("id");
+        Assert.Equal($"/api/classes/{id}", response.Headers.Location?.OriginalString);
+        Assert.Equal(4, (await (await fixture.Client.GetAsync($"/api/classes/{id}")).ReadJsonAsync()).Int("totalSeats"));
+        Assert.Equal(4, (await fixture.Client.GetClassAsync(id!)).Int("totalSeats"));
+    }
+
+    [Fact]
+    public async Task ApiResponses_AreNotCachedOrSniffed()
+    {
+        var response = await fixture.Client.GetAsync("/classes");
+
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        Assert.Equal("nosniff", response.Headers.GetValues("X-Content-Type-Options").Single());
     }
 }

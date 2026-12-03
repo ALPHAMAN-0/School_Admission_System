@@ -15,19 +15,27 @@ public static class DatabaseInitializer
     /// <summary>
     /// Applies EF Core migrations before the app starts serving. Waits for PostgreSQL to accept
     /// connections, and takes a PostgreSQL advisory lock so several backend processes starting at
-    /// the same time never migrate concurrently.
+    /// the same time never migrate concurrently. The lock is session-level, so this uses a direct
+    /// (non-pooled) connection when one is configured (see <see cref="DatabaseConnection.Migrations"/>).
     /// </summary>
     public static async Task InitializeDatabaseAsync(this WebApplication app, CancellationToken cancellationToken = default)
     {
         var logger = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger(typeof(DatabaseInitializer));
         var maxAttempts = Math.Max(1, app.Configuration.GetValue("DB_STARTUP_MAX_ATTEMPTS", 30));
+        var connectionString = DatabaseConnection.Migrations(app.Configuration);
+        if (string.IsNullOrWhiteSpace(connectionString))
+        {
+            throw new InvalidOperationException(
+                "Database connection string is missing. Set ConnectionStrings__Default or DATABASE_URL.");
+        }
+
+        var options = new DbContextOptionsBuilder<AdmissionDbContext>().UseNpgsql(connectionString).Options;
 
         for (var attempt = 1; ; attempt++)
         {
             try
             {
-                await using var scope = app.Services.CreateAsyncScope();
-                var db = scope.ServiceProvider.GetRequiredService<AdmissionDbContext>();
+                await using var db = new AdmissionDbContext(options);
 
                 await db.Database.OpenConnectionAsync(cancellationToken);
                 try

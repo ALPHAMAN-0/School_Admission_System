@@ -49,6 +49,12 @@ public readonly struct Result<T>
 /// <summary>Catalogue of every expected error the API can return.</summary>
 public static class Errors
 {
+    public static ApiError TooManyRequests() => new(
+        StatusCodes.Status429TooManyRequests,
+        "TOO_MANY_REQUESTS",
+        "Too many requests",
+        "Too many changes from this address in a short time. Wait a minute and try again.");
+
     public static ApiError MissingStudentId() => new(
         StatusCodes.Status400BadRequest,
         "MISSING_STUDENT_ID",
