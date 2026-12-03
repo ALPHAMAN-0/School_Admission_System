@@ -29,3 +29,12 @@ Thumbs.db
 # Logs
 *.log
 npm-debug.log*
+
+# Private material: the assignment brief must never be published
+*.pdf
+BUILD_PROMPT.md
+/private/
+.claude/
+
+# Vercel CLI link data
+.vercel/
