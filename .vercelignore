@@ -1,0 +1,17 @@
+# Never upload private or local-only files to Vercel
+*.pdf
+BUILD_PROMPT.md
+private/
+.claude/
+.env
+.env.*
+!.env.example
+
+# Vercel builds from source: skip local dependencies and build output
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+.DS_Store

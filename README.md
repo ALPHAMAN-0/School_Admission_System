@@ -9,6 +9,9 @@ seat is released automatically.
 - **Frontend:** React 19 + TypeScript, built with Vite, served by nginx
 - **Runs with:** Docker only
 
+**Live demo:** https://school-admission-system-iota.vercel.app (API under
+[`/api`](https://school-admission-system-iota.vercel.app/api/classes), e.g. `/api/classes`).
+
 ## Run it
 
 ```bash
@@ -142,6 +145,10 @@ that nginx sets locally. The database is a managed PostgreSQL (Neon, from the Ve
 connected to the project, which provides `DATABASE_URL` and `DATABASE_URL_UNPOOLED`. Project
 environment variables: `RATE_LIMIT_WRITES_PER_MINUTE=60` and
 `ASPNETCORE_FORWARDEDHEADERS_ENABLED=true` (so the limit applies per visitor, not per proxy).
+
+To deploy from a local clone: `vercel link`, then `vercel deploy --prod`.
+[`.vercelignore`](.vercelignore) keeps private and local-only files (PDFs, `.env*`, build
+output) from being uploaded.
 
 Hold expiry does not depend on the background sweeper: every read treats a past-due hold as
 expired, so it stays correct when the hosting platform pauses idle instances.
