@@ -1,9 +1,10 @@
 # 6. Runtime view
 
-**Last updated**: 2026-12-05
+This section shows how the parts work together in four scenarios: applying for a seat, paying in
+time, a hold expiring while the student watches, and the class list refreshing. Each scenario follows the
+code in `AdmissionService` and the endpoint files. The participant names are the C4 names.
 
-Four scenarios show how the parts work together. Each one follows the code in `AdmissionService`
-and the endpoint files.
+**Last updated**: 2026-12-06
 
 ## Scenario 1: a student applies for a seat
 
@@ -12,10 +13,10 @@ for every other application to the same class.
 
 ```mermaid
 sequenceDiagram
-    participant UI as Browser
-    participant EP as ClassEndpoints
-    participant SV as AdmissionService
-    participant DB as PostgreSQL
+    participant UI as Web App
+    participant EP as Class Endpoints
+    participant SV as Admission Service
+    participant DB as Database
 
     UI->>EP: POST /classes/ID/holds with X-Student-Id header
     EP->>EP: check the 17-digit student ID
@@ -36,18 +37,20 @@ sequenceDiagram
 ```
 
 Notes:
+
 - The header check runs before the service call (`StudentIdentity.Parse`). A missing or bad header gives `400`.
 - The response is `201 Created` with a `Location` header that includes the path base.
 - `expiresAt` is the server time rounded up to a whole second, plus `HOLD_DURATION_SECONDS`.
+- Source: `backend/src/SchoolAdmission.Api/Endpoints/ClassEndpoints.cs`, `backend/src/SchoolAdmission.Api/Services/AdmissionService.cs`.
 
 ## Scenario 2: a student pays the fee in time
 
 ```mermaid
 sequenceDiagram
-    participant UI as Browser
-    participant EP as HoldEndpoints
-    participant SV as AdmissionService
-    participant DB as PostgreSQL
+    participant UI as Web App
+    participant EP as Hold Endpoints
+    participant SV as Admission Service
+    participant DB as Database
 
     UI->>EP: POST /holds/ID/confirm with X-Student-Id header
     EP->>SV: ConfirmHoldAsync
@@ -76,10 +79,10 @@ No request is needed for the seat to come back.
 
 ```mermaid
 sequenceDiagram
-    participant UI as Application page
-    participant API as Backend API
-    participant SW as HoldExpirySweeper
-    participant DB as PostgreSQL
+    participant UI as Web App
+    participant API as API Server
+    participant SW as Hold Expiry Sweeper
+    participant DB as Database
 
     loop every 3 seconds
         UI->>API: GET /holds/ID
@@ -101,9 +104,9 @@ next poll. The sweeper only tidies stored rows.
 
 ```mermaid
 sequenceDiagram
-    participant UI as Class list page
-    participant API as Backend API
-    participant DB as PostgreSQL
+    participant UI as Web App
+    participant API as API Server
+    participant DB as Database
 
     loop every 3 seconds, skipped while a request is in flight
         UI->>API: GET classes
@@ -117,6 +120,11 @@ soon as a hold expires.
 
 ## Startup
 
-On start, the backend waits for the database (up to `DB_STARTUP_MAX_ATTEMPTS` tries, 2 seconds
+On start, the API Server waits for the database (up to `DB_STARTUP_MAX_ATTEMPTS` tries, 2 seconds
 apart by default). It then takes a PostgreSQL advisory lock and applies the EF Core migrations, so
 several processes starting together do not migrate twice.
+
+**Evidence:** `backend/src/SchoolAdmission.Api/Services/AdmissionService.cs`,
+`backend/src/SchoolAdmission.Api/Endpoints/HoldEndpoints.cs`, `backend/src/SchoolAdmission.Api/Services/HoldExpirySweeper.cs`,
+`backend/src/SchoolAdmission.Api/Infrastructure/DatabaseInitializer.cs`, `frontend/src/hooks/usePolledQuery.ts`,
+`frontend/src/pages/ApplicationPage.test.tsx`

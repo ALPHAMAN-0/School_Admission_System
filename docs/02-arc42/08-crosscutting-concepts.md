@@ -1,14 +1,17 @@
 # 8. Crosscutting concepts
 
-**Last updated**: 2026-12-05
+This section describes the concepts that cut across the parts: identity, validation, errors, logging,
+persistence, time, configuration, web protection, background work, the user interface and testing.
+
+**Last updated**: 2026-12-06
 
 ## Identity and authorisation
 
 - There is no login. The student is identified by the `X-Student-Id` header, which must be exactly 17 ASCII digits after trimming (`backend/src/SchoolAdmission.Api/Infrastructure/StudentIdentity.cs`). A missing header gives `400 MISSING_STUDENT_ID`. A wrong format gives `400 INVALID_STUDENT_ID`.
 - Ownership is the only check. Confirm and cancel return `403 NOT_HOLD_OWNER` when the hold belongs to another student.
-- Reading a hold (GET /holds/{holdId}) needs no student header.
+- Reading a hold (`GET /holds/{holdId}`) needs no student header.
 - The UI accepts Bengali digits and removes spaces and dashes before sending.
-- See [ADR-0004](../adr/0004-identify-students-by-birth-registration-number.md) and risk R-01 in [11](11-risks-and-technical-debt.md).
+- See [ADR-0004](../04-adr/0004-identify-students-by-birth-registration-number.md) and risk R-01 in [11](11-risks-and-technical-debt.md).
 
 ## Validation
 
@@ -35,7 +38,7 @@ Error codes are listed in the API table in `README.md`.
 
 ## Logging
 
-- The backend uses the built-in `ILogger`. Client errors are logged at information level. Server errors are logged as errors with the exception.
+- The API Server uses the built-in `ILogger`. Client errors are logged at information level. Server errors are logged as errors with the exception.
 - The sweeper logs how many holds it released (information) and logs failures as warnings. It keeps running after a failure.
 - Startup logs the database wait attempts (warning) and "Database is up to date" (information).
 - EF Core command logs are set to warning in `backend/src/SchoolAdmission.Api/appsettings.json`.
@@ -44,11 +47,12 @@ Error codes are listed in the API table in `README.md`.
 ## Persistence
 
 - PostgreSQL, accessed with EF Core 10 and the Npgsql provider. Table names are in snake case (`classes`, `holds`).
-- Seat accounting uses explicit row locks (`SELECT ... FOR UPDATE`), and the sweeper uses `FOR UPDATE SKIP LOCKED` ([ADR-0002](../adr/0002-serialise-seat-booking-with-postgres-row-lock.md)).
+- Seat accounting uses explicit row locks (`SELECT ... FOR UPDATE`), and the sweeper uses `FOR UPDATE SKIP LOCKED` ([ADR-0002](../04-adr/0002-serialise-seat-booking-with-postgres-row-lock.md)).
 - Indexes: seat counting per class and status, "my applications" per student, expiry of held rows, and a partial unique index on `(class_id, student_id)` for `HELD` and `CONFIRMED`.
 - Migrations: `InitialSchema` (file timestamp 2026-11-17) and `AllowDuplicateClassNames` (2026-11-17), both in `backend/src/SchoolAdmission.Api/Data/Migrations/`. The first one is `backend/src/SchoolAdmission.Api/Data/Migrations/20261117180951_InitialSchema.cs`.
 - Migrations run at start-up under a PostgreSQL advisory lock. They use the unpooled connection when one is configured, because session locks do not work through a transaction pooler.
 - Connection pooling: the `DATABASE_URL` conversion sets a maximum pool size of 20 and short idle lifetimes, and turns off reset on close for pooler hosts (`backend/src/SchoolAdmission.Api/Infrastructure/DatabaseConnection.cs`).
+- The domain model is drawn in [C4 Level 4](../03-c4-model/04-code.md).
 
 ## Time
 
@@ -71,7 +75,7 @@ Error codes are listed in the API table in `README.md`.
 ## Background work
 
 - `HoldExpirySweeper` is a hosted service. It runs every `HOLD_SWEEP_INTERVAL_SECONDS` seconds and runs in every process. The row lock with `SKIP LOCKED` lets several processes run it at the same time.
-- Correctness never depends on it (see [ADR-0003](../adr/0003-compute-hold-expiry-on-read.md)).
+- Correctness never depends on it (see [ADR-0003](../04-adr/0003-compute-hold-expiry-on-read.md)).
 
 ## User interface
 
@@ -86,4 +90,9 @@ Error codes are listed in the API table in `README.md`.
 
 - Backend: xUnit integration tests against a real PostgreSQL server. Each test class creates its own database and drops it afterwards (`backend/tests/SchoolAdmission.Api.Tests/Infrastructure/TestDatabase.cs`).
 - Frontend: Vitest with jsdom and Testing Library. No backend or browser is needed.
-- Details and the tests that prove each rule are in [10 Quality requirements](10-quality-requirements.md).
+- Details and the tests that prove each rule are in [10 Quality requirements](10-quality-requirements.md) and the [RTM](../05-rtm/README.md).
+
+**Evidence:** `backend/src/SchoolAdmission.Api/Infrastructure/`, `backend/src/SchoolAdmission.Api/Program.cs`,
+`backend/src/SchoolAdmission.Api/Domain/SchoolClass.cs`, `backend/src/SchoolAdmission.Api/Data/AdmissionDbContext.cs`,
+`backend/src/SchoolAdmission.Api/Services/HoldExpirySweeper.cs`, `frontend/nginx.conf`, `vercel.json`, `frontend/src/api/client.ts`,
+`frontend/src/hooks/useStudentId.ts`, `frontend/src/hooks/usePolledQuery.ts`, `frontend/src/lib/clock.ts`

@@ -1,6 +1,10 @@
 # 7. Deployment view
 
-**Last updated**: 2026-12-05
+This section explains where the system runs and how to build and start it, for the local Docker Compose
+stack and the hosted Vercel project. The deployment diagram is in the C4 model:
+[C4 deployment view](../03-c4-model/05-deployment.md).
+
+**Last updated**: 2026-12-06
 
 Two deployments exist: a local Docker Compose stack and a Vercel project. Both run the same
 backend and frontend code. No CI workflow is in the repository (no GitHub workflow folder), so builds
@@ -8,29 +12,14 @@ and tests are run by hand.
 
 ## Local: Docker Compose
 
-```mermaid
-flowchart LR
-    user["Developer browser"]
-    subgraph compose["docker compose project school-admission"]
-        fe["frontend (nginx, container port 80, host 3000)"]
-        be["backend (ASP.NET, container port 8080, host 8080)"]
-        be2["backend-2 (profile multi, host 8081)"]
-        db[("db (postgres 17, volume pgdata)")]
-    end
-
-    user -->|"localhost 3000"| fe
-    user -->|"localhost 8080"| be
-    user -->|"localhost 8081"| be2
-    be --> db
-    be2 --> db
-```
+Compose project `school-admission` (`name:` in `docker-compose.yml`).
 
 | Service | Image or build | Profile | Purpose |
 |---------|----------------|---------|---------|
 | `db` | `postgres:17-alpine` | default | PostgreSQL with a health check and a named volume |
-| `backend` | `backend/Dockerfile`, target `runtime` | default | The API |
-| `frontend` | `frontend/Dockerfile`, target `runtime` | default | The static UI behind nginx |
-| `backend-2` | `backend/Dockerfile`, target `runtime` | `multi` | A second backend process on the same database (described as a bonus in `README.md`) |
+| `backend` | `backend/Dockerfile`, target `runtime` | default | The API Server |
+| `frontend` | `frontend/Dockerfile`, target `runtime` | default | The Web App as static files behind nginx |
+| `backend-2` | `backend/Dockerfile`, target `runtime` | `multi` | A second API Server process on the same database (described as a bonus in `README.md`) |
 | `backend-tests` | `backend/Dockerfile`, target `test` | `test` | Runs the .NET test suite against PostgreSQL |
 | `frontend-tests` | `frontend/Dockerfile`, target `test` | `test` | Runs the Vitest suite |
 
@@ -57,11 +46,12 @@ The `backend`, `backend-2` and `frontend` services set `security_opt: no-new-pri
 ### Container start-up
 
 - The frontend entry script `frontend/docker/40-runtime-config.sh` writes `config.js` from `API_BASE_URL` and sets the backend origin in the Content-Security-Policy. It runs on every start.
-- The backend applies migrations on start (see [08 Crosscutting concepts](08-crosscutting-concepts.md)).
+- The API Server applies migrations on start (see [08 Crosscutting concepts](08-crosscutting-concepts.md#persistence)).
 
 ## Hosted: Vercel
 
-`vercel.json` defines one project with two services:
+`vercel.json` defines one project with two services. The decision to host this way is recorded in
+[ADR-0007](../04-adr/0007-host-on-vercel-services-with-same-origin-api.md).
 
 | Service | Root | How it builds or runs | Public path |
 |---------|------|------------------------|-------------|
@@ -109,3 +99,7 @@ placeholder values.
 
 - Kubernetes or other orchestration: not in the repository.
 - Automated deployment pipeline: no CI workflow is in the repository.
+
+**Evidence:** `docker-compose.yml`, `backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`,
+`frontend/docker/40-runtime-config.sh`, `vercel.json`, `.vercelignore`, `.env.example`, `README.md`,
+`backend/src/SchoolAdmission.Api/Infrastructure/DatabaseConnection.cs`
